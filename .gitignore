@@ -1,0 +1,9 @@
+app/node_modules/
+app/data/
+app/knowledge/
+knowledge/
+cache/
+qdrant-data/
+services/imagegen/cache/
+*.log
+*.png

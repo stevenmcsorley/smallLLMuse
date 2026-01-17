@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Local RAG Playground</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #05060a;
+      --panel: rgba(12, 16, 26, 0.82);
+      --border: rgba(118, 138, 190, 0.28);
+      --text: #f4f7ff;
+      --muted: #9aa6c7;
+      --accent: #5c9dff;
+      --accent-soft: rgba(92, 157, 255, 0.2);
+      --danger: #ff7b73;
+      --shadow: 0 24px 55px rgba(8, 12, 24, 0.6);
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-feature-settings: "liga" 1, "calt" 1;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(1200px circle at 20% -20%, rgba(99, 102, 241, 0.38), transparent 65%),
+        radial-gradient(800px circle at 88% -10%, rgba(56, 189, 248, 0.28), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: clamp(24px, 5vw, 48px);
+    }
+
+    main {
+      width: min(1180px, 100%);
+      display: grid;
+      gap: clamp(24px, 3vw, 32px);
+    }
+
+    header.hero {
+      padding: clamp(28px, 5vw, 48px);
+      border-radius: 32px;
+      border: 1px solid rgba(118, 156, 255, 0.28);
+      background:
+        linear-gradient(140deg, rgba(67, 56, 202, 0.45), rgba(14, 165, 233, 0.18)),
+        rgba(10, 14, 24, 0.88);
+      box-shadow: var(--shadow);
+      display: grid;
+      gap: clamp(18px, 3vw, 24px);
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+    }
+
+    header.hero::after {
+      content: "";
+      position: absolute;
+      inset: -120px auto auto -80px;
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(82, 158, 255, 0.42), transparent 70%);
+      opacity: 0.85;
+      z-index: -1;
+    }
+
+    header.hero h1 {
+      margin: 0;
+      font-size: clamp(2.2rem, 4.4vw, 3.1rem);
+      letter-spacing: -0.035em;
+    }
+
+    header.hero p {
+      max-width: 720px;
+      margin: 0;
+      color: rgba(238, 244, 255, 0.82);
+      font-size: clamp(1.02rem, 1.6vw, 1.1rem);
+      line-height: 1.75;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 22px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #5c9dff, #6bd0ff);
+      color: #041120;
+      box-shadow: 0 18px 38px rgba(93, 156, 255, 0.35);
+    }
+
+    button.secondary {
+      background: rgba(92, 157, 255, 0.16);
+      color: var(--text);
+      border: 1px solid rgba(118, 138, 190, 0.34);
+    }
+
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid rgba(120, 140, 195, 0.22);
+    }
+
+    button:not(:disabled):hover {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 38px rgba(93,156,255,0.4);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    section.panel {
+      background: var(--panel);
+      border-radius: 28px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: clamp(26px, 3.2vw, 36px);
+      display: grid;
+      gap: clamp(20px, 2.5vw, 28px);
+      backdrop-filter: blur(24px);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: clamp(12px, 2vw, 24px);
+      flex-wrap: wrap;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.3vw, 1.6rem);
+      letter-spacing: -0.015em;
+    }
+
+    .panel-header span {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 20px;
+    }
+
+    .metric-card {
+      position: relative;
+      padding: 18px 20px;
+      border-radius: 22px;
+      border: 1px solid rgba(118, 138, 190, 0.34);
+      background:
+        radial-gradient(400px circle at top right, rgba(92, 157, 255, 0.25), transparent 60%),
+        rgba(9, 13, 23, 0.68);
+      display: grid;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .metric-label {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.22em;
+      color: rgba(234, 244, 255, 0.62);
+    }
+
+    .metric-value {
+      font-size: clamp(1.6rem, 3.4vw, 1.95rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      border-radius: 22px;
+      border: 1px solid rgba(118, 138, 190, 0.32);
+      background: rgba(6, 10, 22, 0.72);
+      color: var(--text);
+      font-size: 1rem;
+      padding: 18px 20px;
+      line-height: 1.7;
+      resize: vertical;
+      transition: border 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: rgba(92, 157, 255, 0.8);
+      box-shadow: 0 0 0 4px rgba(92, 157, 255, 0.1);
+    }
+
+    .upload-grid {
+      display: grid;
+      gap: 22px;
+    }
+
+    .upload-drop {
+      border: 2px dashed rgba(118, 138, 190, 0.38);
+      border-radius: 24px;
+      padding: clamp(22px, 3.2vw, 32px);
+      background: rgba(7, 11, 22, 0.6);
+      display: grid;
+      gap: 16px;
+    }
+
+    .upload-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+    }
+
+    input[type="file"] {
+      border-radius: 999px;
+      border: 1px solid rgba(118, 138, 190, 0.3);
+      background: rgba(4, 8, 18, 0.8);
+      padding: 10px 16px;
+      color: var(--muted);
+      max-width: 320px;
+    }
+
+    label.checkbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.95rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    input[type="checkbox"] {
+      accent-color: var(--accent);
+    }
+
+    .files-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(118, 138, 190, 0.28);
+      background: rgba(8, 12, 22, 0.8);
+    }
+
+    .files-table thead {
+      background: rgba(92, 157, 255, 0.12);
+    }
+
+    .files-table th,
+    .files-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(118, 138, 190, 0.2);
+      text-align: left;
+    }
+
+    .files-table tbody tr:hover {
+      background: rgba(92, 157, 255, 0.1);
+    }
+
+    .answer-card {
+      display: grid;
+      gap: 18px;
+      border-radius: 24px;
+      border: 1px solid rgba(118, 138, 190, 0.28);
+      background: rgba(7, 11, 22, 0.75);
+      padding: clamp(22px, 3vw, 30px);
+    }
+
+    .answer {
+      white-space: pre-wrap;
+      line-height: 1.68;
+      font-size: 1.05rem;
+      color: rgba(238, 245, 255, 0.92);
+    }
+
+    .sources {
+      display: grid;
+      gap: 16px;
+    }
+
+    .source-card {
+      border-radius: 18px;
+      border: 1px solid rgba(92, 157, 255, 0.32);
+      padding: 16px 18px;
+      background: rgba(9, 14, 24, 0.62);
+      display: grid;
+      gap: 8px;
+    }
+
+    .source-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.95rem;
+      color: rgba(220, 233, 255, 0.92);
+    }
+
+    .source-snippet {
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: rgba(208, 220, 255, 0.82);
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .danger {
+      color: var(--danger);
+    }
+
+    @media (max-width: 768px) {
+      header.hero {
+        padding: 26px;
+      }
+      .panel-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (max-width: 640px) {
+      button {
+        width: 100%;
+        justify-content: center;
+      }
+      .upload-controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      input[type="file"] {
+        width: 100%;
+      }
+      .files-table th:nth-child(3),
+      .files-table td:nth-child(3) {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div>
+        <h1>Local RAG Playground</h1>
+        <p>Bring your own PDFs, Markdown notes, or snippets into <code>knowledge/</code>, rebuild embeddings locally, and interrogate them with the on-device Qwen model—no cloud required.</p>
+      </div>
+      <div class="hero-actions">
+        <button id="rebuild" class="primary">🔄 Rebuild index</button>
+        <span class="muted" id="rebuild-status">Ready.</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Index health</h2>
+          <span>Snapshot of the active vector collection</span>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric-card">
+          <span class="metric-label">Documents</span>
+          <span class="metric-value" id="doc-count">0</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Chunks</span>
+          <span class="metric-value" id="chunk-count">0</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Last built</span>
+          <span class="metric-value" id="built-at">—</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">Embedding model</span>
+          <span class="metric-value" id="model-id">—</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel upload-grid">
+      <div class="panel-header">
+        <div>
+          <h2>Curate knowledge</h2>
+          <span>Upload, rebuild, and manage the files that feed the retriever</span>
+        </div>
+      </div>
+
+      <div class="upload-drop">
+        <form id="upload-form" class="upload-controls">
+          <input id="file-input" type="file" name="file" accept=".pdf,.txt,.text,.md,.markdown,.mdx" />
+          <label class="checkbox">
+            <input id="auto-rebuild" type="checkbox" />
+            Rebuild after upload
+          </label>
+          <button class="primary" type="submit">📤 Upload</button>
+        </form>
+        <div class="muted" id="upload-status">Choose a file to upload.</div>
+      </div>
+
+      <div class="files-box">
+        <div class="panel-header">
+          <div>
+            <h2 style="margin:0;font-size:1.2rem;">Knowledge files</h2>
+            <span id="files-status">Loading…</span>
+          </div>
+          <button id="refresh-files" type="button" class="ghost">↻ Refresh</button>
+        </div>
+        <table class="files-table" id="files-table" style="display:none">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Size</th>
+              <th>Modified</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Ask the index</h2>
+          <span>Answers cite the top-matching chunks retrieved from Qdrant</span>
+        </div>
+      </div>
+      <textarea id="question" placeholder="Which SDR hardware and toolchain does the text focus on, and why?"></textarea>
+      <div class="hero-actions" style="gap:16px;">
+        <button id="ask" class="primary">🧠 Ask</button>
+        <span class="muted" id="ask-status">Waiting for a question.</span>
+      </div>
+      <div id="answer-container" style="display:none;">
+        <div class="answer-card">
+          <div>
+            <h3 style="margin:0 0 12px;font-size:1.1rem;">Answer</h3>
+            <div class="answer" id="answer"></div>
+          </div>
+          <div>
+            <h3 style="margin:6px 0 10px;font-size:1rem;">Sources</h3>
+            <div class="sources" id="sources"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const docCountEl = document.getElementById("doc-count");
+    const chunkCountEl = document.getElementById("chunk-count");
+    const builtAtEl = document.getElementById("built-at");
+    const modelEl = document.getElementById("model-id");
+    const rebuildBtn = document.getElementById("rebuild");
+    const rebuildStatus = document.getElementById("rebuild-status");
+    const askBtn = document.getElementById("ask");
+    const askStatus = document.getElementById("ask-status");
+    const questionEl = document.getElementById("question");
+    const answerContainer = document.getElementById("answer-container");
+    const answerEl = document.getElementById("answer");
+    const sourcesEl = document.getElementById("sources");
+    const uploadForm = document.getElementById("upload-form");
+    const fileInput = document.getElementById("file-input");
+    const uploadStatus = document.getElementById("upload-status");
+    const autoRebuild = document.getElementById("auto-rebuild");
+    const filesTable = document.getElementById("files-table");
+    const filesTbody = filesTable.querySelector("tbody");
+    const filesStatus = document.getElementById("files-status");
+    const refreshFilesBtn = document.getElementById("refresh-files");
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch("/api/rag/status");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        docCountEl.textContent = data.docCount ?? 0;
+        chunkCountEl.textContent = data.chunkCount ?? 0;
+        builtAtEl.textContent = data.builtAt ? new Date(data.builtAt).toLocaleString() : "—";
+        modelEl.textContent = data.model?.split("/").pop() ?? data.model ?? "unknown";
+        rebuildStatus.textContent = data.building ? "Indexing in progress…" : "Ready.";
+        rebuildBtn.disabled = Boolean(data.building);
+      } catch (err) {
+        console.error(err);
+        rebuildStatus.innerHTML = `<span class="danger">Failed to load status.</span>`;
+      }
+    }
+
+    async function rebuildIndex() {
+      rebuildBtn.disabled = true;
+      rebuildStatus.textContent = "Rebuilding… this may take a moment.";
+      try {
+        const res = await fetch("/api/rag/rebuild", { method: "POST" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        rebuildStatus.textContent = `Indexed ${data.docCount} docs / ${data.chunkCount} chunks.`;
+        await fetchStatus();
+      } catch (err) {
+        console.error(err);
+        rebuildStatus.innerHTML = `<span class=\"danger\">Rebuild failed.</span>`;
+      } finally {
+        rebuildBtn.disabled = false;
+      }
+    }
+
+    async function askQuestion() {
+      const question = questionEl.value.trim();
+      if (!question) {
+        askStatus.innerHTML = `<span class="danger">Enter a question first.</span>`;
+        return;
+      }
+      askBtn.disabled = true;
+      askStatus.textContent = "Thinking…";
+      answerContainer.style.display = "none";
+      sourcesEl.innerHTML = "";
+      try {
+        const res = await fetch("/api/rag/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        answerEl.textContent = data.answer || "(No answer returned)";
+        sourcesEl.innerHTML = "";
+        (data.sources || []).forEach((src, idx) => {
+          const card = document.createElement("div");
+          card.className = "source-card";
+          card.innerHTML = `
+            <div class="source-header">
+              <span>#${idx + 1} — ${src.file}</span>
+              <span>${(src.score ?? 0).toFixed(3)}</span>
+            </div>
+            <div class="source-snippet">${src.content}</div>
+          `;
+          sourcesEl.appendChild(card);
+        });
+        answerContainer.style.display = "grid";
+        askStatus.textContent = "Done.";
+      } catch (err) {
+        console.error(err);
+        askStatus.innerHTML = `<span class="danger">Query failed.</span>`;
+      } finally {
+        askBtn.disabled = false;
+      }
+    }
+
+    refreshFilesBtn.addEventListener("click", fetchFiles);
+    rebuildBtn.addEventListener("click", rebuildIndex);
+    askBtn.addEventListener("click", askQuestion);
+    questionEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        askQuestion();
+      }
+    });
+
+    async function fetchFiles() {
+      filesStatus.textContent = "Loading…";
+      filesTable.style.display = "none";
+      filesTbody.innerHTML = "";
+      try {
+        const res = await fetch("/api/rag/files");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const files = data.files || [];
+        if (!files.length) {
+          filesStatus.textContent = "No documents found.";
+          return;
+        }
+        filesStatus.textContent = `${files.length} file${files.length === 1 ? "" : "s"} loaded.`;
+        const sizeFormat = new Intl.NumberFormat();
+        const dateFormat = new Intl.DateTimeFormat(undefined, {
+          dateStyle: "short",
+          timeStyle: "short"
+        });
+        files.forEach((file) => {
+          const tr = document.createElement("tr");
+          const nameTd = document.createElement("td");
+          nameTd.textContent = file.name;
+          const sizeTd = document.createElement("td");
+          sizeTd.textContent = `${sizeFormat.format(file.size)} bytes`;
+          const timeTd = document.createElement("td");
+          timeTd.textContent = file.mtime ? dateFormat.format(new Date(file.mtime)) : "—";
+          const actionTd = document.createElement("td");
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "ghost";
+          delBtn.style.padding = "8px 12px";
+          delBtn.textContent = "🗑 Delete";
+          delBtn.addEventListener("click", () => deleteFile(file.name));
+          actionTd.appendChild(delBtn);
+          tr.appendChild(nameTd);
+          tr.appendChild(sizeTd);
+          tr.appendChild(timeTd);
+          tr.appendChild(actionTd);
+          filesTbody.appendChild(tr);
+        });
+        filesTable.style.display = "";
+      } catch (err) {
+        console.error(err);
+        filesStatus.innerHTML = `<span class="danger">Failed to load files.</span>`;
+      }
+    }
+
+    async function deleteFile(name) {
+      const confirmed = confirm(`Delete "${name}" from knowledge/?`);
+      if (!confirmed) return;
+      filesStatus.textContent = `Deleting ${name}…`;
+      try {
+        const res = await fetch(`/api/rag/files?name=${encodeURIComponent(name)}`, {
+          method: "DELETE"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        filesStatus.textContent = `Deleted ${name}.`;
+        await fetchFiles();
+      } catch (err) {
+        console.error(err);
+        filesStatus.innerHTML = `<span class="danger">Delete failed.</span>`;
+      }
+    }
+
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!fileInput.files.length) {
+        uploadStatus.innerHTML = `<span class="danger">Pick a file first.</span>`;
+        return;
+      }
+      const formButton = uploadForm.querySelector("button[type='submit']");
+      formButton.disabled = true;
+      uploadStatus.textContent = "Uploading…";
+      try {
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+        const res = await fetch(`/api/rag/upload?rebuild=${autoRebuild.checked}`, {
+          method: "POST",
+          body: formData
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        uploadStatus.textContent = autoRebuild.checked
+          ? `Uploaded ${data.file} and rebuilt index.`
+          : `Uploaded ${data.file}. Rebuild when ready.`;
+        fileInput.value = "";
+        await fetchStatus();
+        await fetchFiles();
+      } catch (err) {
+        console.error(err);
+        uploadStatus.innerHTML = `<span class="danger">Upload failed.</span>`;
+      } finally {
+        formButton.disabled = false;
+      }
+    });
+
+    fetchStatus();
+    fetchFiles();
+  </script>
+</body>
+</html>
+

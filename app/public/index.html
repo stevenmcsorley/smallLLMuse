@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SmallLLM Toolkit</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1114;
+      --panel: #10141c;
+      --border: #232a33;
+      --text: #e6edf3;
+      --muted: #9aa5be;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59,130,246,0.18);
+    }
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", system-ui, sans-serif; margin: 0; background: radial-gradient(circle at top, rgba(59,130,246,0.1), transparent 50%), var(--bg); color: var(--text); }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 40px 24px 80px; display: grid; gap: 28px; }
+    header { display: grid; gap: 12px; }
+    h1 { font-weight: 700; font-size: clamp(1.8rem, 3vw, 2.6rem); margin: 0; }
+    p { margin: 0; color: var(--muted); line-height: 1.6; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: grid; gap: 10px; transition: transform 0.15s ease, border-color 0.15s ease; text-decoration: none; color: inherit; }
+    .card:hover { transform: translateY(-2px); border-color: rgba(59,130,246,0.6); }
+    .card h2 { margin: 0; font-size: 1.2rem; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    .badge span { background: var(--accent-soft); color: var(--accent); padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; }
+    #log { background: #0b0e12; border:1px solid #232a33; border-radius:16px; padding:18px; height:45vh; overflow:auto; }
+    .msg { margin: 0 0 12px; line-height: 1.5; }
+    .me  { color:#9cc4ff; }
+    .bot { color:#b3f7c8; }
+    form { display:flex; gap:10px; margin-top:16px; }
+    textarea { flex:1; padding:14px; border-radius:12px; border:1px solid #232a33; background:#0b0e12; color:#e6edf3; resize: vertical; min-height: 90px; font-size: 1rem; }
+    button { padding:14px 18px; border:0; border-radius:12px; background:linear-gradient(135deg,#3b82f6,#8b5cf6); color:#fff; font-weight:600; cursor:pointer; transition: transform .15s ease, box-shadow .15s ease; }
+    button:hover { transform: translateY(-1px); box-shadow: 0 14px 24px rgba(59,130,246,0.25); }
+    button:disabled { opacity:.6; cursor:not-allowed; transform:none; box-shadow:none; }
+    .small { opacity:.65; margin-top:8px; font-size:.9rem; }
+    @media (max-width: 640px) {
+      form { flex-direction: column; }
+      button { width: 100%; }
+      #log { height: 50vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🧰 SmallLLM Toolkit</h1>
+      <p>Run everything on your Pi (or tiny box): realtime analytics, local RAG, image generation, and a pocket-sized chat model.</p>
+    </header>
+
+    <section class="grid">
+      <a class="card" href="/realtime.html">
+        <div class="badge"><span>New</span> Insight Radar</div>
+        <h2>Realtime Analyzer</h2>
+        <p>Stream JSON sentiment, urgency, and keywords while you type. Great for logs, notes, or triage rooms.</p>
+      </a>
+      <a class="card" href="/imagegen.html">
+        <div class="badge"><span>Images</span> aMUSEd 256</div>
+        <h2>Generate Images</h2>
+        <p>Use the lightweight aMUSEd model to synthesize 256×256 art with prompt + negative prompt + seed controls.</p>
+      </a>
+      <a class="card" href="/rag.html">
+        <div class="badge"><span>Docs</span> Local RAG</div>
+        <h2>Chat with Files</h2>
+        <p>Index PDFs or markdown in <code>knowledge/</code>, rebuild, and ask grounded questions powered by Qwen.</p>
+      </a>
+      <a class="card" href="#chat">
+        <div class="badge"><span>Chat</span> Tiny model</div>
+        <h2>Utility Chat</h2>
+        <p>When you just need a quick response from the on-device Qwen/SmoLLM stack.</p>
+      </a>
+    </section>
+
+    <section id="chat-panel">
+      <h2 style="margin:16px 0 12px" id="chat">💬 Tiny LLM Chat</h2>
+      <div id="log" aria-live="polite"></div>
+      <form id="chat-form">
+        <textarea id="input" placeholder="Say something short…"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+      <div class="small">Tip: keep prompts concise — this model is ultra-small.</div>
+    </section>
+  </div>
+
+  <script>
+    const log = document.getElementById('log');
+    const form = document.getElementById('chat-form');
+    const input = document.getElementById('input');
+    const send = document.getElementById('send');
+
+    function add(role, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (role === 'user' ? 'me' : 'bot');
+      div.textContent = (role === 'user' ? 'You: ' : 'Bot: ') + text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      add('user', text);
+      input.value = '';
+      send.disabled = true;
+
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: text }] })
+        });
+        const data = await r.json();
+        add('assistant', data.reply || '(no reply)');
+      } catch (err) {
+        add('assistant', 'Error talking to the model.');
+      } finally {
+        send.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

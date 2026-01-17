@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realtime Insight Radar</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      --bg:#0f1114; --card:#0b0e12; --border:#232a33; --text:#e6edf3;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,Arial,sans-serif}
+    .wrap{max-width:980px;margin:0 auto;padding:24px;display:grid;gap:16px}
+    h1{margin:0 0 8px;font-size:1.2rem}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+    textarea{width:100%;height:140px;background:var(--card);border:1px solid var(--border);border-radius:12px;color:var(--text);padding:12px;resize:vertical}
+    .row{display:flex;gap:16px;align-items:center}
+    .meter{position:relative;width:160px;height:160px;border-radius:50%;display:grid;place-items:center;background:#0a0d11;border:1px solid var(--border)}
+    .ring{position:absolute;inset:8px;border-radius:50%;border:10px solid #2b333d;transition:all .25s}
+    .label{font-weight:700}
+    .urg{width:100%;height:12px;border-radius:8px;background:#202731;overflow:hidden;border:1px solid var(--border)}
+    .urg > i{display:block;height:100%;width:33%;background:#3b82f6;transition:transform .25s}
+    .keywords{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .kw{padding:6px 10px;border-radius:999px;border:1px solid var(--border);background:#0c1118;opacity:.95;animation:pop .25s ease}
+    @keyframes pop{from{transform:scale(.95);opacity:.2}to{transform:scale(1);opacity:.95}}
+    .summary{font-size:1rem;opacity:.9}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>⚡ Realtime Insight Radar (Qwen 1.5B)</h1>
+    <div class="grid">
+      <div class="card">
+        <label for="txt">Paste or type text (logs, notes, tweets, etc.)</label>
+        <textarea id="txt" placeholder="e.g. Two alerts merged; duplicate source; case remains open."></textarea>
+        <div class="small" style="opacity:.7;margin-top:8px">Analysis runs as you type (debounced 350ms).</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="gap:24px;align-items:center">
+          <div class="meter">
+            <div id="ring" class="ring"></div>
+            <div id="sent" class="label">neutral</div>
+          </div>
+          <div style="flex:1">
+            <div class="label" style="margin-bottom:6px">Urgency</div>
+            <div class="urg"><i id="urg"></i></div>
+            <div class="label" style="margin-top:14px">Summary</div>
+            <div id="sum" class="summary">—</div>
+            <div class="label" style="margin-top:14px">Keywords</div>
+            <div id="kws" class="keywords"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const txt = document.getElementById('txt');
+const ring = document.getElementById('ring');
+const sent = document.getElementById('sent');
+const urgBar = document.getElementById('urg');
+const sum = document.getElementById('sum');
+const kws = document.getElementById('kws');
+
+const marker = '"summary":"';
+let timer;
+let source = null;
+let typeTimer = null;
+let buffer = "";
+let foundSummary = false;
+
+function ringColor(s){
+  return s==="positive" ? "#10b981" : s==="negative" ? "#ef4444" : "#3b82f6";
+}
+function urgPos(u){
+  return u==="low" ? 0 : u==="urgent" ? 66 : 33;
+}
+
+function stopStream(){
+  if(source){
+    source.close();
+    source = null;
+  }
+  if(typeTimer){
+    clearTimeout(typeTimer);
+    typeTimer = null;
+  }
+}
+
+txt.addEventListener('input', () => {
+  clearTimeout(timer);
+  const text = txt.value.trim();
+  stopStream();
+  if(!text){
+    resetUI();
+    return;
+  }
+  pendingState();
+  timer = setTimeout(() => startStream(text), 350);
+});
+
+function resetUI(){
+  buffer = "";
+  foundSummary = false;
+  sum.textContent = "—";
+  kws.innerHTML = "";
+  sent.textContent = "neutral";
+  ring.style.borderColor = "#2b333d";
+  urgBar.style.transform = "translateX(33%)";
+}
+
+function pendingState(){
+  buffer = "";
+  foundSummary = false;
+  sum.textContent = "…";
+  kws.innerHTML = "";
+  ring.style.borderColor = "#2b333d";
+  sent.textContent = "neutral";
+  urgBar.style.transform = "translateX(33%)";
+}
+
+function startStream(text){
+  const encoded = encodeURIComponent(text);
+  source = new EventSource(`/api/analyze?text=${encoded}`);
+
+  source.onmessage = (evt) => {
+    if(evt.data === "[DONE]"){
+      stopStream();
+      return;
+    }
+    let payload;
+    try{
+      payload = JSON.parse(evt.data);
+    }catch{
+      return;
+    }
+    if(payload.type === "chunk"){
+      handleChunk(payload.content);
+    }else if(payload.type === "done"){
+      applyFinal(payload.data);
+    }else if(payload.type === "error"){
+      console.error(payload.message || "analyze stream error");
+    }
+  };
+  source.onerror = (err) => {
+    console.error("EventSource error", err);
+    stopStream();
+  };
+}
+
+function handleChunk(chunk){
+  buffer += chunk;
+  if(foundSummary) return;
+  const match = buffer.match(/"summary"\s*:\s*"((?:\\.|[^"])*)"/);
+  if(match){
+    foundSummary = true;
+    const decoded = decodeJsonString(match[1]);
+    typeSummary(decoded);
+  }
+}
+
+function decodeJsonString(str){
+  try{
+    return JSON.parse(`"${str}"`);
+  }catch{
+    return str.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+}
+
+function typeSummary(text){
+  if(typeTimer){
+    clearTimeout(typeTimer);
+    typeTimer = null;
+  }
+  const words = text.split(/\s+/).filter(Boolean);
+  if(words.length === 0){
+    sum.textContent = "—";
+    return;
+  }
+  sum.textContent = "";
+  let idx = 0;
+  const tick = () => {
+    if(idx >= words.length){
+      typeTimer = null;
+      return;
+    }
+    const next = words.slice(0, idx + 1).join(" ");
+    sum.textContent = next;
+    idx += 1;
+    typeTimer = setTimeout(tick, 90);
+  };
+  tick();
+}
+
+function applyFinal(data){
+  stopStream();
+  const s = (data.sentiment || "neutral").toLowerCase();
+  const u = (data.urgency || "normal").toLowerCase();
+  ring.style.borderColor = ringColor(s);
+  sent.textContent = s;
+  urgBar.style.transform = `translateX(${urgPos(u)}%)`;
+
+  const summary = data.summary || "—";
+  if(!foundSummary || sum.textContent.trim() !== summary.trim()){
+    typeSummary(summary);
+  }
+
+  kws.innerHTML = "";
+  (data.keywords || []).slice(0,5).forEach(w => {
+    const chip = document.createElement('span');
+    chip.className = 'kw';
+    chip.textContent = w;
+    kws.appendChild(chip);
+  });
+}
+</script>
+</body>
+</html>
+

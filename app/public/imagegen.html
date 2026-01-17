@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>aMUSEd 256×256 Image Generator</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1115;
+      --card: #161b22;
+      --border: #2c3440;
+      --text: #ecf2f8;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, rgba(59,130,246,0.12), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: "Inter", system-ui, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .card {
+      width: min(960px, 100%);
+      background: rgba(22,27,34,0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px;
+      display: grid;
+      gap: 24px;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.6rem, 2vw + 1rem, 2.2rem);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    textarea {
+      width: 100%;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+      min-height: 120px;
+      padding: 14px;
+      resize: vertical;
+      font-size: 1rem;
+    }
+    button {
+      background: linear-gradient(135deg, var(--accent), #60a5fa);
+      color: #0b0e12;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-size: 1rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    button:not(:disabled):hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(59,130,246,0.2);
+    }
+    .preview {
+      display: grid;
+      gap: 16px;
+      justify-items: center;
+    }
+    .preview canvas, .preview img {
+      width: 256px;
+      height: 256px;
+      object-fit: contain;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.2);
+      box-shadow: 0 12px 30px rgba(0,0,0,0.22);
+    }
+    .status {
+      font-size: 0.95rem;
+      opacity: 0.8;
+      min-height: 1.2em;
+      text-align: center;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 0.9rem;
+    }
+    input[type="number"] {
+      width: 100%;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    .seed-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .example {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .example:hover {
+      background-color: rgba(59,130,246,0.1);
+    }
+    .examples-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+    @media (max-width: 720px) {
+      .controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      button {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+    .seed-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .seed-row input {
+      flex: 1;
+    }
+    .ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .ghost:hover {
+      background: rgba(59,130,246,0.15);
+      color: var(--accent);
+    }
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .examples-title {
+      font-size: 0.9rem;
+      opacity: 0.75;
+      margin-right: 6px;
+    }
+    .example {
+      background: rgba(59,130,246,0.12);
+      color: #d0e1ff;
+      border: 1px solid rgba(59,130,246,0.3);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .example:hover {
+      transform: translateY(-1px);
+      background: rgba(59,130,246,0.22);
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>🎨 aMUSEd 256×256 Image Generator</h1>
+    <label>
+      Prompt
+      <textarea id="prompt" placeholder="e.g. neon cyberpunk hummingbird with fractal wings"></textarea>
+    </label>
+    <label>
+      Negative prompt (optional)
+      <textarea id="negative" placeholder="e.g. low quality, blurry, distorted"></textarea>
+    </label>
+    <div class="controls">
+      <label style="flex:1">
+        Inference steps
+        <input id="steps" type="number" min="1" max="60" value="15" />
+      </label>
+      <label style="flex:1">
+        Guidance scale
+        <input id="guidance" type="number" step="0.1" min="1" max="15" value="7.5" />
+      </label>
+      <label style="flex:1">
+        Seed (optional)
+        <div class="seed-row">
+          <input id="seed" type="number" step="1" min="0" placeholder="random" />
+          <button id="seed-rand" type="button" class="ghost">🎲</button>
+        </div>
+      </label>
+      <button id="generate">
+        <span>Generate</span>
+      </button>
+    </div>
+    <div class="examples" id="examples">
+      <span class="examples-title">Examples</span>
+    </div>
+    <div class="preview">
+      <img id="image" alt="Generated artwork" hidden />
+      <div class="status" id="status">Ready to paint.</div>
+    </div>
+  </main>
+
+  <script>
+    const stepsEl = document.getElementById("steps");
+    const guidanceEl = document.getElementById("guidance");
+    const seedEl = document.getElementById("seed");
+    const button = document.getElementById("generate");
+    const img = document.getElementById("image");
+    const status = document.getElementById("status");
+    const promptEl = document.getElementById("prompt");
+    const negativeEl = document.getElementById("negative");
+
+    async function generate() {
+      const prompt = promptEl.value.trim();
+      if (!prompt) {
+        status.textContent = "Please enter a prompt.";
+        return;
+      }
+
+      button.disabled = true;
+      status.textContent = "Generating… (this can take ~15s)";
+      img.hidden = true;
+
+      const payload = {
+        prompt,
+        numInferenceSteps: Number(stepsEl.value) || 15,
+        guidanceScale: Number(guidanceEl.value) || 7.5,
+        negativePrompt: negativeEl.value.trim()
+      };
+      const seedVal = seedEl.value.trim();
+      if (seedVal !== "") {
+        payload.seed = Number(seedVal);
+      }
+
+      try {
+        const r = await fetch("/api/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!r.ok) {
+          throw new Error(`HTTP ${r.status}`);
+        }
+        const data = await r.json();
+        if (!data?.image) {
+          throw new Error("No image payload");
+        }
+        img.src = `data:image/png;base64,${data.image}`;
+        img.hidden = false;
+        status.textContent = "Done.";
+      } catch (err) {
+        console.error(err);
+        status.textContent = err.message || "Generation failed.";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    button.addEventListener("click", generate);
+    document.getElementById("seed-rand").addEventListener("click", () => {
+      seedEl.value = Math.floor(Math.random() * 1e9);
+    });
+    promptEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        generate();
+      }
+    });
+
+    const examples = [
+      {
+        prompt: "A serious capybara at work, wearing a suit",
+        negative: "low quality, ugly, deformed"
+      },
+      {
+        prompt: "A mecha robot in a favela in expressionist style",
+        negative: "low quality, blurry"
+      },
+      {
+        prompt: "An insect robot preparing a delicious meal",
+        negative: "low quality"
+      },
+      {
+        prompt: "A small cabin on top of a snowy mountain in the style of Disney, artstation",
+        negative: "low quality, distorted"
+      }
+    ];
+
+    const examplesContainer = document.getElementById("examples");
+    examples.forEach(({ prompt, negative }) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "example";
+      chip.textContent = prompt;
+      chip.addEventListener("click", () => {
+        promptEl.value = prompt;
+        negativeEl.value = negative;
+        seedEl.value = "";
+        img.hidden = true;
+        status.textContent = "Ready to paint.";
+      });
+      examplesContainer.appendChild(chip);
+    });
+  </script>
+</body>
+</html>
+
